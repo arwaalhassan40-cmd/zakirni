@@ -1,0 +1,19 @@
+{
+  "name": "zakkirni-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "@fastify/rate-limit": "^11.3.0",
+    "fastify": "^5.12.9",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1"
+  }
+}
