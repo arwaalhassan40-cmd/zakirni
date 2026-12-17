@@ -16,6 +16,7 @@ export function loadConfig(env = process.env) {
     authDbUrl: need('AUTH_DATABASE_URL'),
     dbSsl: (get('DB_SSL') ?? 'on') === 'on',
     dbCaPath: get('DB_CA_PATH'),
+    dbCa: get('DB_CA'),
     smsProvider: get('SMS_PROVIDER') ?? 'console',
     smsWebhookUrl: get('SMS_WEBHOOK_URL'),
     smsWebhookToken: get('SMS_WEBHOOK_TOKEN'),
