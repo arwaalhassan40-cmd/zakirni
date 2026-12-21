@@ -8,25 +8,17 @@ pg.types.setTypeParser(1082, (v) => v); // date
 pg.types.setTypeParser(20, (v) => Number(v)); // bigint
 pg.types.setTypeParser(1700, (v) => Number(v)); // numeric
 
-
 export function makePool(url, { ssl = false, caPath, ca, max = 10 } = {}) {
   const u = new URL(url);
   u.searchParams.delete('sslmode');
-
-  const certificate = ca || (caPath ? readFileSync(caPath, 'utf8') : undefined);
-
   return new pg.Pool({
     connectionString: u.toString(),
     max,
     ssl: ssl
-      ? {
-          rejectUnauthorized: true,
-          ...(certificate ? { ca: certificate } : {}),
-        }
+      ? { rejectUnauthorized: true, ...(ca ? { ca } : caPath ? { ca: readFileSync(caPath, 'utf8') } : {}) }
       : undefined,
   });
 }
-
 
 /** معاملة بهوية المستخدم، فتعمل سياسات الصفوف عليه. */
 export async function withUser(pool, userId, fn) {

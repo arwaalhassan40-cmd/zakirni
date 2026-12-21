@@ -28,6 +28,10 @@ export function errorHandler(err, req, reply) {
   if (err.statusCode && err.statusCode < 500) {
     return reply.code(err.statusCode).send({ error: err.code ?? 'bad_request', message: err.message });
   }
+  // أخطاء خارجية متوقعة نعيد رمزها؛ غيرها تبقى 500 دون تفاصيل.
+  if (err.statusCode === 502 || err.statusCode === 503) {
+    return reply.code(err.statusCode).send({ error: err.code });
+  }
   req.log.error(err);
   return reply.code(500).send({ error: 'internal' });
 }

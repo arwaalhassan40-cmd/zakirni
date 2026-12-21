@@ -4,18 +4,9 @@ import { makePool } from './db.js';
 import { makeSms } from './sms.js';
 
 const config = loadConfig();
-const apiPool = makePool(config.apiDbUrl, {
-  ssl: config.dbSsl,
-  caPath: config.dbCaPath,
-  ca: config.dbCa,
-});
-
-const authPool = makePool(config.authDbUrl, {
-  ssl: config.dbSsl,
-  caPath: config.dbCaPath,
-  ca: config.dbCa,
-  max: 5,
-});
+const dbOptions = { ssl: config.dbSsl, caPath: config.dbCaPath, ca: config.dbCa };
+const apiPool = makePool(config.apiDbUrl, dbOptions);
+const authPool = makePool(config.authDbUrl, { ...dbOptions, max: 5 });
 const app = await buildApp({ config, apiPool, authPool, sms: makeSms(config) });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

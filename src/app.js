@@ -6,10 +6,11 @@ import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
 import syncRoutes from './routes/sync.js';
 import logRoutes from './routes/logs.js';
+import assistantRoutes from './routes/assistant.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function buildApp({ config, apiPool, authPool, sms }) {
+export async function buildApp({ config, apiPool, authPool, sms, llm }) {
   const app = Fastify({
     logger: config.logger,
     trustProxy: config.trustProxy,
@@ -51,5 +52,6 @@ export async function buildApp({ config, apiPool, authPool, sms }) {
   await app.register(meRoutes, deps);
   await app.register(syncRoutes, deps);
   await app.register(logRoutes, deps);
+  await app.register(assistantRoutes, { ...deps, llm });
   return app;
 }
