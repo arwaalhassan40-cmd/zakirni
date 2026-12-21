@@ -22,6 +22,10 @@ CREATE ROLE auth_login LOGIN PASSWORD '...' IN ROLE zakkirni_auth;
 4. `npm install` ثم `node --env-file=.env src/server.js`
 5. اختبر: `curl http://localhost:3000/health`
 
+## النشر
+
+يحتاج منصة تشغّل Node.js كخدمة دائمة (مثل Render أو Railway أو Fly.io أو خادم VPS). لا يعمل على Cloudflare Workers ولا Pages. البناء `npm ci` والتشغيل `npm start`، والإعدادات كلها متغيرات بيئة (انظر `.env.example`). في Aiven أضف عنوان الخادم الصادر إلى قائمة العناوين المسموحة.
+
 ## رسائل التحقق (SMS)
 
 لم يُحدد مزوّد بعد. الخادم يرسل `POST {to, text}` إلى `SMS_WEBHOOK_URL`، فيمكن ربطه بأي مزوّد عبر وسيط صغير. **اختبر وصول الرسائل إلى أرقام سورية (MTN وSyriatel) قبل الاعتماد على مزوّد.** وضع `console` يطبع الرمز بالسجل ويرفضه الخادم في الإنتاج.
@@ -65,3 +69,13 @@ CREATE ROLE auth_login LOGIN PASSWORD '...' IN ROLE zakkirni_auth;
 - تنظيف رموز التحقق المنتهية يحتاج مهمة دورية: `DELETE FROM app.otp_codes WHERE expires_at < now() - interval '1 day'`.
 
 </div>
+
+
+## المساعد (`POST /assistant/parse`)
+
+يحول جملة بالعامية السورية إلى أمر منظم (تذكير/موعد/مهمة/مناسبة/دواء). يحتاج `Authorization: Bearer` وجسم `{ "text": "...", "now": "YYYY-MM-DDTHH:mm" }` (الوقت المحلي للمستخدم).
+
+- متغيرات: `GROQ_API_KEY` (إلزامي لتفعيله، وإلا 503)، `GROQ_MODEL` (الافتراضي llama-3.3-70b-versatile)، `ASSISTANT_HOURLY_LIMIT` (30).
+- النموذج يقترح والخادم يتحقق: التواريخ، الأوقات المنتهية، الأيام، الأنواع. لا نثق بمخرجاته.
+- النص لا يُسجَّل بالسجلات.
+- الحد بالساعة محفوظ بذاكرة العملية، فيكفي لنسخة واحدة؛ مع عدة نسخ انقله إلى Redis أو القاعدة.
