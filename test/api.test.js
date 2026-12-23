@@ -9,6 +9,7 @@ import { normalizePhone } from '../src/phone.js';
 const env = {
   JWT_SECRET: 'j'.repeat(40),
   OTP_SECRET: 'o'.repeat(40),
+  CODE_SECRET: 'c'.repeat(40),
   API_DATABASE_URL: process.env.TEST_API_URL ?? 'postgres://api_login:dev@127.0.0.1/zk_api_test',
   AUTH_DATABASE_URL: process.env.TEST_AUTH_URL ?? 'postgres://auth_login:dev@127.0.0.1/zk_api_test',
   DB_SSL: 'off',
