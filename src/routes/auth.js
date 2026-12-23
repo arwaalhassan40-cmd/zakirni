@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { SignJWT } from 'jose';
 import { httpError } from '../errors.js';
 import { normalizePhone } from '../phone.js';
+import { hashPairing, normalizePairing } from './school.js';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const newRefreshToken = () => randomBytes(48).toString('base64url');
@@ -10,8 +11,8 @@ export default async function authRoutes(app, { config, authPool, sms, key }) {
   const hashCode = (phone, code) =>
     createHmac('sha256', config.otpSecret).update(`${phone}:${code}`).digest('hex');
 
-  const accessToken = (userId, sessionId) =>
-    new SignJWT({ sid: sessionId })
+  const accessToken = (userId, sessionId, child = false) =>
+    new SignJWT(child ? { sid: sessionId, ch: true } : { sid: sessionId })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(userId)
       .setIssuer('zakkirni')
@@ -161,14 +162,67 @@ export default async function authRoutes(app, { config, authPool, sms, key }) {
         `UPDATE app.sessions
             SET refresh_hash = $1, expires_at = now() + interval '90 days'
           WHERE refresh_hash = $2 AND revoked_at IS NULL AND expires_at > now()
-        RETURNING id, user_id`,
+        RETURNING id, user_id, (SELECT is_child FROM app.users u WHERE u.id = user_id) AS child`,
         [sha256(next), sha256(req.body.refresh_token)],
       );
       if (!rows[0]) throw httpError(401, 'invalid_refresh_token');
       return {
-        access_token: await accessToken(rows[0].user_id, rows[0].id),
+        access_token: await accessToken(rows[0].user_id, rows[0].id, rows[0].child === true),
         refresh_token: next,
         expires_in: 900,
+      };
+    },
+  );
+
+  // جهاز الطفل: كود الربط من ولي الأمر يعطيه جلسة حساب طفل (دون هاتف).
+  app.post(
+    '/auth/child/pair',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['code'],
+          additionalProperties: false,
+          properties: { code: { type: 'string', minLength: 6, maxLength: 20 } },
+        },
+      },
+      config: { rateLimit: { max: config.otpIpLimit, timeWindow: '1 minute' } },
+    },
+    async (req) => {
+      const code = normalizePairing(req.body.code);
+      if (!code) throw httpError(422, 'pairing_invalid');
+      const refresh = newRefreshToken();
+      const c = await authPool.connect();
+      let userId;
+      let sessionId;
+      try {
+        await c.query('BEGIN');
+        try {
+          userId = (await c.query('SELECT app.redeem_child_pairing($1) AS id', [hashPairing(code, config.codeSecret)])).rows[0].id;
+        } catch (e) {
+          if (e.code === 'P0001' && e.message === 'pairing_invalid') throw httpError(404, 'pairing_invalid');
+          throw e;
+        }
+        const s = await c.query(
+          `INSERT INTO app.sessions (user_id, refresh_hash, expires_at)
+           VALUES ($1, $2, now() + interval '90 days') RETURNING id`,
+          [userId, sha256(refresh)],
+        );
+        sessionId = s.rows[0].id;
+        await c.query('UPDATE app.users SET last_active_at = now() WHERE id = $1', [userId]);
+        await c.query('COMMIT');
+      } catch (e) {
+        await c.query('ROLLBACK').catch(() => {});
+        throw e;
+      } finally {
+        c.release();
+      }
+      return {
+        access_token: await accessToken(userId, sessionId, true),
+        refresh_token: refresh,
+        expires_in: 900,
+        user_id: userId,
+        is_child: true,
       };
     },
   );

@@ -1,5 +1,7 @@
 import { httpError } from '../errors.js';
 import { groqLlm, interpret, isNowString } from '../assistant.js';
+import { withUser } from '../db.js';
+import { assistantUsedToday, currentPlan, recordAssistantUse } from '../plans.js';
 
 /** حد استعمال لكل مستخدم بالساعة (ذاكرة الخادم؛ يكفي لنسخة واحدة). */
 function limiter(max) {
@@ -13,7 +15,7 @@ function limiter(max) {
   };
 }
 
-export default async function assistantRoutes(app, { config, llm }) {
+export default async function assistantRoutes(app, { config, llm, apiPool }) {
   const call = llm ?? (config.groqApiKey
     ? groqLlm({ apiKey: config.groqApiKey, model: config.groqModel })
     : null);
@@ -40,6 +42,14 @@ export default async function assistantRoutes(app, { config, llm }) {
       if (!call) throw httpError(503, 'assistant_unavailable');
       if (!isNowString(req.body.now)) throw httpError(400, 'invalid_now');
       if (!allow(req.userId)) throw httpError(429, 'assistant_limit');
+      // الحد اليومي حسب الباقة (يُحسب من القاعدة فيصمد عند إعادة التشغيل).
+      if (apiPool) {
+        await withUser(apiPool, req.userId, async (c) => {
+          const [plan, used] = await Promise.all([currentPlan(c), assistantUsedToday(c)]);
+          if (used >= (plan.limits.assistant_per_day ?? 0)) throw httpError(402, 'assistant_daily_limit');
+          await recordAssistantUse(c, req.userId);
+        });
+      }
       try {
         // نص المستخدم لا يُسجَّل.
         return await interpret({ text: req.body.text.trim(), now: req.body.now, llm: call });

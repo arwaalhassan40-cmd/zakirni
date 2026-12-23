@@ -1,7 +1,7 @@
 import { withUser } from '../db.js';
 import { httpError } from '../errors.js';
 
-export default async function meRoutes(app, { apiPool }) {
+export default async function meRoutes(app, { apiPool, storage }) {
   const auth = { preHandler: app.authenticate };
 
   app.get('/me', auth, async (req) =>
@@ -86,7 +86,13 @@ export default async function meRoutes(app, { apiPool }) {
 
   // حذف فوري للحساب وكل بياناته (يبقى سجل التدقيق والمدفوعات المالية).
   app.delete('/me', auth, async (req, reply) => {
-    await withUser(apiPool, req.userId, (c) => c.query('SELECT app.delete_my_account()'));
+    // مفاتيح ملفاته قبل الحذف، فنمسح الملفات من التخزين أيضاً.
+    const keys = await withUser(apiPool, req.userId, async (c) => {
+      const { rows } = await c.query('SELECT storage_key FROM app.files');
+      await c.query('SELECT app.delete_my_account()');
+      return rows.map((r) => r.storage_key);
+    });
+    if (storage) await Promise.allSettled(keys.map((k) => storage.remove(k)));
     return reply.code(204).send();
   });
 }

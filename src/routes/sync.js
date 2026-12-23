@@ -35,9 +35,9 @@ export default async function syncRoutes(app, { apiPool }) {
       const rows = await withUser(apiPool, req.userId, async (c) => {
         const r = await c.query(
           `SELECT * FROM app.${table}
-            WHERE (updated_at, id) > ($1::timestamptz, $2::uuid)
+            WHERE user_id = $4 AND (updated_at, id) > ($1::timestamptz, $2::uuid)
             ORDER BY updated_at, id LIMIT $3`,
-          [ts || EPOCH, id || NIL, req.query.limit],
+          [ts || EPOCH, id || NIL, req.query.limit, req.userId],
         );
         return r.rows;
       });
