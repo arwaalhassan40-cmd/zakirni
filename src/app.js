@@ -7,10 +7,27 @@ import meRoutes from './routes/me.js';
 import syncRoutes from './routes/sync.js';
 import logRoutes from './routes/logs.js';
 import assistantRoutes from './routes/assistant.js';
+import subscriptionRoutes from './routes/subscription.js';
+import fileRoutes from './routes/files.js';
+import familyRoutes from './routes/family.js';
+import notificationRoutes from './routes/notifications.js';
+import schoolRoutes from './routes/school.js';
+import { makeStorage } from './storage.js';
+
+// ما يسمح به لحساب الطفل (بقية الواجهة محجوبة).
+const CHILD_ALLOWED = [
+  ['*', '/school'],
+  ['*', '/notifications'],
+  ['*', '/devices'],
+  ['GET', '/me'],
+  ['POST', '/auth/logout'],
+];
+const childAllowed = (method, url = '') =>
+  CHILD_ALLOWED.some(([m, p]) => (m === '*' || m === method) && (url === p || url.startsWith(`${p}/`)));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function buildApp({ config, apiPool, authPool, sms, llm }) {
+export async function buildApp({ config, apiPool, authPool, sms, llm, storage = makeStorage(config.r2) }) {
   const app = Fastify({
     logger: config.logger,
     trustProxy: config.trustProxy,
@@ -19,7 +36,7 @@ export async function buildApp({ config, apiPool, authPool, sms, llm }) {
     ajv: { customOptions: { removeAdditional: false } },
   });
   const key = new TextEncoder().encode(config.jwtSecret);
-  const deps = { config, apiPool, authPool, sms, key };
+  const deps = { config, apiPool, authPool, sms, key, storage };
 
   await app.register(rateLimit, { max: config.rateLimitMax, timeWindow: '1 minute' });
   app.setErrorHandler(errorHandler);
@@ -27,6 +44,7 @@ export async function buildApp({ config, apiPool, authPool, sms, llm }) {
 
   app.decorateRequest('userId', null);
   app.decorateRequest('sessionId', null);
+  app.decorateRequest('isChild', false);
   app.decorate('authenticate', async (req) => {
     const header = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) throw httpError(401, 'unauthorized');
@@ -38,9 +56,12 @@ export async function buildApp({ config, apiPool, authPool, sms, llm }) {
       if (!UUID.test(payload.sub ?? '')) throw new Error('bad subject');
       req.userId = payload.sub;
       req.sessionId = payload.sid ?? null;
+      req.isChild = payload.ch === true;
     } catch {
       throw httpError(401, 'unauthorized');
     }
+    // حساب الطفل يصل إلى مدرسته وإشعاراته فقط.
+    if (req.isChild && !childAllowed(req.method, req.routeOptions.url)) throw httpError(403, 'child_account');
   });
 
   app.get('/health', async () => {
@@ -53,5 +74,10 @@ export async function buildApp({ config, apiPool, authPool, sms, llm }) {
   await app.register(syncRoutes, deps);
   await app.register(logRoutes, deps);
   await app.register(assistantRoutes, { ...deps, llm });
+  await app.register(subscriptionRoutes, deps);
+  await app.register(fileRoutes, deps);
+  await app.register(familyRoutes, deps);
+  await app.register(notificationRoutes, deps);
+  await app.register(schoolRoutes, deps);
   return app;
 }
